@@ -1,11 +1,11 @@
 # Go Report Card
 
-**Grade: A+** (99.2%)
+**Grade: A+** (100.0%)
 
 | Metric | Value |
 | ------ | ----- |
 | Files | 14 |
-| Issues | 1 |
+| Issues | 0 |
 
 ## Checks
 
@@ -13,18 +13,12 @@
 | ----- | ----- |
 | gofmt | 100% |
 | go_vet | 100% |
-| gocyclo | 92% |
+| gocyclo | 100% |
 | ineffassign | 100% |
 | license | 100% |
 | misspell | 100% |
 
-## Issues
-
-### gocyclo
-
-- `internal/httpserver/server_test.go`
-  - Line 552: cyclomatic complexity 20 for function TestStreamAnimationLifecycleAndErrors
-  - Line 862: cyclomatic complexity 16 for function TestRunValidationListenFailureAndShutdown
+No issues found. Nice work!
 
 ---
 
