@@ -83,19 +83,7 @@ func run(opts Options, inventory animation.Inventory) int {
 	}
 
 	if opts.List {
-		for _, name := range availableAnimations(inventory) {
-			var err error
-			if desc := inventory[name].Metadata["description"]; desc != "" {
-				_, err = fmt.Fprintf(opts.Stdout, "%s\t%s\n", name, desc)
-			} else {
-				_, err = fmt.Fprintln(opts.Stdout, name)
-			}
-			if err != nil {
-				fmt.Fprintf(opts.Stderr, "write output: %v\n", err)
-				return 1
-			}
-		}
-		return 0
+		return listAnimations(opts, inventory)
 	}
 
 	name := pickAnimationName(opts.Animation, nil, defaultAnimation)
@@ -136,6 +124,22 @@ func run(opts Options, inventory animation.Inventory) int {
 	if endErr != nil {
 		fmt.Fprintf(opts.Stderr, "write output: %v\n", endErr)
 		return 1
+	}
+	return 0
+}
+
+func listAnimations(opts Options, inventory animation.Inventory) int {
+	for _, name := range availableAnimations(inventory) {
+		var err error
+		if desc := inventory[name].Metadata["description"]; desc != "" {
+			_, err = fmt.Fprintf(opts.Stdout, "%s\t%s\n", name, desc)
+		} else {
+			_, err = fmt.Fprintln(opts.Stdout, name)
+		}
+		if err != nil {
+			fmt.Fprintf(opts.Stderr, "write output: %v\n", err)
+			return 1
+		}
 	}
 	return 0
 }
