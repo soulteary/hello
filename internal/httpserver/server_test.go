@@ -549,7 +549,7 @@ func readFirstFrameEvent(t *testing.T, body io.Reader) frameEvent {
 	return event
 }
 
-func TestStreamAnimationLifecycleAndErrors(t *testing.T) {
+func TestStreamAnimationFrames(t *testing.T) {
 	anim := smallInventory()["parrot"]
 
 	t.Run("streams and wraps frames", func(t *testing.T) {
@@ -585,6 +585,10 @@ func TestStreamAnimationLifecycleAndErrors(t *testing.T) {
 			t.Errorf("mono color missing: %s", output.String())
 		}
 	})
+}
+
+func TestStreamAnimationInputAndCancellation(t *testing.T) {
+	anim := smallInventory()["parrot"]
 
 	t.Run("already canceled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -615,6 +619,10 @@ func TestStreamAnimationLifecycleAndErrors(t *testing.T) {
 			t.Fatalf("error = %v", err)
 		}
 	})
+}
+
+func TestStreamAnimationWriteErrors(t *testing.T) {
+	anim := smallInventory()["parrot"]
 
 	t.Run("prepare error", func(t *testing.T) {
 		want := errors.New("prepare")
@@ -639,6 +647,10 @@ func TestStreamAnimationLifecycleAndErrors(t *testing.T) {
 			t.Fatalf("error = %v, want %v", err, want)
 		}
 	})
+}
+
+func TestStreamAnimationHeartbeat(t *testing.T) {
+	anim := smallInventory()["parrot"]
 
 	t.Run("heartbeat", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -859,7 +871,7 @@ func hasTextFramePrefix(body []byte, frames []string) bool {
 	return false
 }
 
-func TestRunValidationListenFailureAndShutdown(t *testing.T) {
+func TestRunValidatesListenOptions(t *testing.T) {
 	if err := Run(context.Background(), Options{}); err == nil || !strings.Contains(err.Error(), "listen address is required") {
 		t.Fatalf("empty address error = %v", err)
 	}
@@ -873,7 +885,9 @@ func TestRunValidationListenFailureAndShutdown(t *testing.T) {
 	if err := Run(nilContext, Options{Addr: "invalid address", Stdout: io.Discard}); err == nil || !strings.Contains(err.Error(), "listen on") {
 		t.Fatalf("nil context error = %v", err)
 	}
+}
 
+func TestRunRejectsOccupiedAddress(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -887,7 +901,9 @@ func TestRunValidationListenFailureAndShutdown(t *testing.T) {
 	if err := Run(context.Background(), Options{Addr: addr, Stdout: io.Discard}); err == nil || !strings.Contains(err.Error(), "listen on") {
 		t.Fatalf("occupied address error = %v", err)
 	}
+}
 
+func TestRunGracefulShutdown(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var stdout bytes.Buffer
