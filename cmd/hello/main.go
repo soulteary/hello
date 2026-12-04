@@ -60,12 +60,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func runWithServer(args []string, stdout, stderr io.Writer, serve serverRunner) int {
-	if stdout == nil {
-		stdout = io.Discard
-	}
-	if stderr == nil {
-		stderr = io.Discard
-	}
+	stdout, stderr = cliOutputs(stdout, stderr)
 	if serve == nil {
 		serve = httpserver.Run
 	}
@@ -131,20 +126,8 @@ func runWithServer(args []string, stdout, stderr io.Writer, serve serverRunner) 
 	animationName := cli.ResolveAnimation(animationFlag, fs.Args())
 
 	if addr := strings.TrimSpace(*listen); addr != "" {
-		if *list {
-			fmt.Fprintln(stderr, "listen cannot be combined with list")
-			return 2
-		}
-		if *loops != 0 {
-			fmt.Fprintln(stderr, "listen cannot be combined with loops")
-			return 2
-		}
-		if *once {
-			fmt.Fprintln(stderr, "listen cannot be combined with once")
-			return 2
-		}
-		if *maxStreams <= 0 {
-			fmt.Fprintln(stderr, "http-max-streams must be > 0")
+		if message := invalidHTTPFlags(*list, *once, *loops, *maxStreams); message != "" {
+			fmt.Fprintln(stderr, message)
 			return 2
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -177,4 +160,30 @@ func runWithServer(args []string, stdout, stderr io.Writer, serve serverRunner) 
 		Stdout:    stdout,
 		Stderr:    stderr,
 	})
+}
+
+func cliOutputs(stdout, stderr io.Writer) (io.Writer, io.Writer) {
+	if stdout == nil {
+		stdout = io.Discard
+	}
+	if stderr == nil {
+		stderr = io.Discard
+	}
+	return stdout, stderr
+}
+
+func invalidHTTPFlags(list, once bool, loops, maxStreams int) string {
+	if list {
+		return "listen cannot be combined with list"
+	}
+	if loops != 0 {
+		return "listen cannot be combined with loops"
+	}
+	if once {
+		return "listen cannot be combined with once"
+	}
+	if maxStreams <= 0 {
+		return "http-max-streams must be > 0"
+	}
+	return ""
 }

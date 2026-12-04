@@ -571,53 +571,16 @@ func streamAnimation(
 	heartbeatInterval time.Duration,
 	mono bool,
 ) error {
-	if len(anim.Frames) == 0 {
-		return errors.New("animation has no frames")
-	}
-	if delay <= 0 {
-		return errors.New("frame delay must be positive")
-	}
-	if heartbeatInterval <= 0 {
-		return errors.New("heartbeat interval must be positive")
+	if err := validateStreamTiming(len(anim.Frames), delay, heartbeatInterval); err != nil {
+		return err
 	}
 
 	ticker := time.NewTicker(delay)
 	defer ticker.Stop()
 	heartbeat := time.NewTicker(heartbeatInterval)
 	defer heartbeat.Stop()
-	var sequence uint64
-	frameIndex := 0
-	colorIndex := 0
-	emitFrame := func() error {
-		if prepare != nil {
-			if err := prepare(); err != nil {
-				return err
-			}
-		}
-		color := "#d6e2f0"
-		if !mono {
-			color = browserColors[colorIndex%len(browserColors)]
-		}
-		if err := writeFrameEvent(w, sequence, frameEvent{
-			Animation: name,
-			Color:     color,
-			Frame:     string(anim.Frames[frameIndex]),
-			Index:     frameIndex,
-		}); err != nil {
-			return err
-		}
-		if flush != nil {
-			if err := flush(); err != nil {
-				return err
-			}
-		}
-		sequence++
-		frameIndex = (frameIndex + 1) % len(anim.Frames)
-		if !mono {
-			colorIndex = (colorIndex + 1) % len(browserColors)
-		}
-		return nil
-	}
+	emitFrame := newStreamFrameWriter(w, prepare, flush, name, anim, mono)
+
 	emitHeartbeat := func() error {
 		if prepare != nil {
 			if err := prepare(); err != nil {
@@ -655,6 +618,56 @@ func streamAnimation(
 				return err
 			}
 		}
+	}
+}
+
+func validateStreamTiming(frameCount int, delay, heartbeatInterval time.Duration) error {
+	if frameCount == 0 {
+		return errors.New("animation has no frames")
+	}
+	if delay <= 0 {
+		return errors.New("frame delay must be positive")
+	}
+	if heartbeatInterval <= 0 {
+		return errors.New("heartbeat interval must be positive")
+	}
+
+	return nil
+}
+
+func newStreamFrameWriter(w io.Writer, prepare, flush func() error, name string, anim animation.Animation, mono bool) func() error {
+	var sequence uint64
+	frameIndex := 0
+	colorIndex := 0
+	return func() error {
+		if prepare != nil {
+			if err := prepare(); err != nil {
+				return err
+			}
+		}
+		color := "#d6e2f0"
+		if !mono {
+			color = browserColors[colorIndex%len(browserColors)]
+		}
+		if err := writeFrameEvent(w, sequence, frameEvent{
+			Animation: name,
+			Color:     color,
+			Frame:     string(anim.Frames[frameIndex]),
+			Index:     frameIndex,
+		}); err != nil {
+			return err
+		}
+		if flush != nil {
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+		sequence++
+		frameIndex = (frameIndex + 1) % len(anim.Frames)
+		if !mono {
+			colorIndex = (colorIndex + 1) % len(browserColors)
+		}
+		return nil
 	}
 }
 
