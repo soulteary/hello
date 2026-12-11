@@ -61,6 +61,23 @@ docker image inspect --format '{{index .RepoDigests 0}}' "${IMAGE}"
 Use the returned `name@sha256:...` value in production manifests when alias
 movement is not acceptable.
 
+### Container signature recovery
+
+A release's notes can identify a recovered image by its immutable digest and
+link to the dedicated recovery run that verified it. For that digest, verify
+the exact recovery workflow identity:
+
+```bash
+DIGEST='sha256:<digest from the release notes>'
+
+cosign verify \
+  --certificate-identity 'https://github.com/soulteary/hello/.github/workflows/recover-container-signatures.yml@refs/heads/main' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+  "ghcr.io/soulteary/hello@${DIGEST}"
+```
+
+Use `soulteary/hello@${DIGEST}` for the same digest on Docker Hub.
+
 ## Runtime smoke test
 
 Once the image is verified, confirm that the local Docker engine can run it.
