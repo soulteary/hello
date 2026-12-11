@@ -10,6 +10,13 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      recover_tag:
+        description: Existing stable GitHub Release tag to recover
+        type: string
+      image_digest:
+        description: SHA-256 index digest currently served by both registries
+        type: string
 
 permissions:
   contents: read
@@ -21,6 +28,7 @@ concurrency:
 jobs:
   smoke:
     name: smoke-test image
+    if: github.event_name != 'workflow_dispatch' || (inputs.recover_tag == '' && inputs.image_digest == '')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -216,32 +224,86 @@ jobs:
       - name: Sign and verify images (keyless)
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
-          TAGS: ${{ steps.meta.outputs.tags }}
+        run: bash .github/scripts/sign-container-images.sh "soulteary/hello@${DIGEST}" "ghcr.io/${GITHUB_REPOSITORY}@${DIGEST}"
+
+  recover-signatures:
+    name: Recover signatures for an existing release image
+    if: github.event_name == 'workflow_dispatch' && (inputs.recover_tag != '' || inputs.image_digest != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ inputs.recover_tag }}
+      DIGEST: ${{ inputs.image_digest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Confirm the published release source
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          images=()
-          while IFS= read -r tag; do
-            [[ -n "${tag}" ]] && images+=("${tag}@${DIGEST}")
-          done <<< "${TAGS}"
-          for image in "${images[@]}"; do
-            # Cosign bundles are associated with one artifact at a time.
-            cosign sign --yes "${image}"
-            # OCI referrers can become visible after the image upload returns.
-            for attempt in {1..6}; do
-              if cosign verify \
-                --certificate-identity-regexp '^https://github.com/soulteary/hello/.github/workflows/docker.yml@refs/(heads/main|tags/v.*)$' \
-                --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-                "${image}" >/dev/null; then
-                break
-              else
-                status=$?
-              fi
-              # Exit 10 means signatures are not discoverable yet. Never retry
-              # identity, issuer, certificate, or transparency-log failures.
-              if [[ "${status}" -ne 10 || "${attempt}" -eq 6 ]]; then
-                exit "${status}"
-              fi
-              echo "Signature not visible yet; retrying verification in 10 seconds (${attempt}/6)."
-              sleep 10
-            done
+          if [[ "${GITHUB_REF}" != refs/heads/main ||
+                ! "${RELEASE_TAG}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ||
+                ! "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo 'Run recovery from main with a stable release tag and an exact SHA-256 digest.' >&2
+            exit 1
+          fi
+          gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" --json tagName,isDraft,isPrerelease |
+            jq -e --arg tag "${RELEASE_TAG}" '.tagName == $tag and ((.isDraft or .isPrerelease) | not)' >/dev/null
+          revision="$(git rev-parse --verify "refs/tags/${RELEASE_TAG}^{commit}")"
+          git merge-base --is-ancestor "${revision}" HEAD
+          echo "revision=${revision}" >> "${GITHUB_OUTPUT}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Match both published images to the release
+        env:
+          REVISION: ${{ steps.release.outputs.revision }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          for image in soulteary/hello "ghcr.io/${GITHUB_REPOSITORY}"; do
+            ref="${image}:${version}"
+            observed="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${ref}")"
+            if [[ "${observed}" != "${DIGEST}" ]]; then
+              echo "${ref} resolves to ${observed}. Expected ${DIGEST}." >&2
+              exit 1
+            fi
+            docker buildx imagetools inspect --format '{{json .Image}}' "${image}@${DIGEST}" |
+              jq -e --arg source "https://github.com/${GITHUB_REPOSITORY}" --arg revision "${REVISION}" --arg version "${version}" '
+                [."linux/amd64", ."linux/arm64"] | all(
+                  .config.Labels["org.opencontainers.image.source"] == $source and
+                  .config.Labels["org.opencontainers.image.revision"] == $revision and
+                  .config.Labels["org.opencontainers.image.version"] == $version
+                )' >/dev/null
           done
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4
+
+      - name: Sign and verify the published digests (keyless)
+        run: bash .github/scripts/sign-container-images.sh "soulteary/hello@${DIGEST}" "ghcr.io/${GITHUB_REPOSITORY}@${DIGEST}"
