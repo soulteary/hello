@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+: "${COSIGN_IDENTITY_REGEXP:?Set the expected GitHub workflow identity.}"
+
 if (( $# < 1 )); then
   echo 'Pass at least one digest-qualified image reference.' >&2
   exit 1
@@ -17,7 +19,7 @@ done
 for image; do
   for attempt in {1..30}; do
     if cosign verify \
-      --certificate-identity-regexp '^https://github.com/soulteary/hello/.github/workflows/docker.yml@refs/(heads/main|tags/v.*)$' \
+      --certificate-identity-regexp "${COSIGN_IDENTITY_REGEXP}" \
       --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
       "${image}" >/dev/null; then
       break
