@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.4] - 2026-12-12
+
+### Changed
+
+- Build release binaries and container images with Go 1.27.5.
+- Refresh the pinned container bases.
+- Separate animation inventory formatting from CLI execution and organize HTTP server tests by scenario.
+
 ## [2.3.3] - 2026-10-22
 
 ### Fixed
@@ -217,7 +225,8 @@ below. `-once` is the first change that is new in 2.3.0.
   from plain-text diagnostics.
 - Third-party GitHub Actions are pinned to reviewed full commit SHAs.
 
-[Unreleased]: https://github.com/soulteary/hello/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/soulteary/hello/compare/v2.3.4...HEAD
+[2.3.4]: https://github.com/soulteary/hello/compare/v2.3.3...v2.3.4
 [2.3.0]: https://github.com/soulteary/hello/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/soulteary/hello/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/soulteary/hello/compare/v2.0.0...v2.1.0
