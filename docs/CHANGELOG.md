@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.5] - 2027-01-01
+
+### Changed
+
+- Update CI and release workflows on Go 1.27.5, including golangci-lint 2.16.0 and the Go reporting Actions.
+
 ## [2.3.4] - 2026-12-12
 
 ### Changed
